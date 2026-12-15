@@ -31,5 +31,7 @@ For temporary Gemini errors, the app retries the primary model and can switch to
 
 ## Contributions
 
+For tool changes, start in `tools.py`. Conversation behavior lives in `agent.py`, and the study plan schema lives in `planner.py`. Test changes in the terminal with `uv run main.py` using the examples above.
+
 - **[syedizhan007](https://github.com/syedizhan007)** provided the project direction and tested the live Gemini workflow.
 - **OpenAI Codex** assisted with the implementation, troubleshooting, verification, and documentation.
