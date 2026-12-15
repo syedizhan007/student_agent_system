@@ -1,7 +1,7 @@
 [project]
 name = "student-helper-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "A LangChain and Gemini terminal assistant for class schedules, AI terminology, and structured study plans."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
