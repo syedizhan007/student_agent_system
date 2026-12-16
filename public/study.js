@@ -106,13 +106,12 @@ form.addEventListener('submit', async (event) => {
           const update = JSON.parse(line);
           if (update.error) throw new Error(update.error);
           if (update.delta) turn.reply = (turn.reply || '') + update.delta;
+          if (typeof update.reply === 'string') turn.reply = update.reply;
           if (update.plan) turn.plan = update.plan;
           if (update.done) completed = true;
         }
-        if (turn.reply || turn.plan) {
-          status.textContent = '';
-          render();
-        }
+        if (turn.reply || turn.plan) status.textContent = '';
+        render();
       }
     } finally {
       await reader.cancel().catch(() => {});

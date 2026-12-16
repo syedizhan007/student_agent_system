@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -8,7 +9,7 @@ from typing import Annotated, Literal
 from dotenv import load_dotenv
 from google.genai.errors import APIError
 from httpx2 import RequestError
-from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field, StringConstraints
@@ -40,6 +41,11 @@ class StudyError(Exception):
         self.status = status
 
 
+@dataclass(frozen=True)
+class ReplySnapshot:
+    text: str
+
+
 @lru_cache(maxsize=1)
 def graphs():
     load_dotenv(Path(__file__).with_name(".env"))
@@ -48,9 +54,19 @@ def graphs():
 
 
 def quick_answer(prompt: str) -> str | None:
-    question = " ".join(prompt.casefold().split()).rstrip("?!.")
+    question = " ".join(prompt.casefold().split()).strip("\"'?!.")
     if question in {"hi", "hey", "hello", "salam", "assalamualaikum", "assalam o alaikum"}:
         return "Hi! Ask me about class times, AI terms, or study hours."
+    if re.search(r"\b(?:names of (?:your )?tools|tool names|(?:what|which) tools (?:do|can) you|tools you have)\b", question):
+        return ("My three tools are:\n"
+                "1. Course Schedule — looks up class times.\n"
+                "2. Define Term — explains AI terms.\n"
+                "3. Study Hours — calculates total study time.")
+    cannot = r"(?:can't|cant|can’t|cannot)"
+    if re.search(rf"\bwhat (?:things )?(?:{cannot} i|i {cannot}) ask\b", question):
+        return ("I can help with studying, class schedules, AI terms, and study plans. "
+                "If a request is outside that scope, I'll tell you. For exams, I can help you prepare, "
+                "practice, and prioritize what to study.")
 
     for course in SCHEDULE:
         if question in {f"when is the {course} class", f"{course} class kab hai", f"{course} ki class kab hai"}:
@@ -72,7 +88,7 @@ def quick_answer(prompt: str) -> str | None:
     return None
 
 
-def stream_response(request: StudyRequest) -> Iterator[str | StudyPlan]:
+def stream_response(request: StudyRequest) -> Iterator[str | ReplySnapshot | StudyPlan]:
     if (reply := guard_reply(request.prompt, identity=request.mode == "chat")) is not None:
         yield reply
         return
@@ -99,13 +115,25 @@ def stream_response(request: StudyRequest) -> Iterator[str | StudyPlan]:
             yield plan
             return
 
-        has_reply = False
-        for message, _ in agent.stream({"messages": messages}, config, stream_mode="messages"):
-            if isinstance(message, AIMessageChunk) and message.text:
-                has_reply = has_reply or bool(message.text.strip())
-                yield message.text
-        if not has_reply:
+        final_reply = ""
+        draft_visible = False
+        for mode, payload in agent.stream({"messages": messages}, config, stream_mode=["messages", "values"]):
+            if mode == "messages":
+                message, _ = payload
+                if isinstance(message, AIMessageChunk) and message.text:
+                    draft_visible = True
+                    yield message.text
+                continue
+            final_message = payload["messages"][-1]
+            if isinstance(final_message, AIMessage) and not final_message.tool_calls:
+                final_reply = final_message.text
+            elif draft_visible:
+                # Tool calls can follow a partial sentence. Clear it before the next model turn.
+                yield ReplySnapshot("")
+                draft_visible = False
+        if not final_reply.strip():
             raise StudyError("Gemini returned an empty reply. Please try again.", 502)
+        yield ReplySnapshot(final_reply.strip())
     except (APIError, ChatGoogleGenerativeAIError, RequestError) as error:
         if is_transient(error):
             raise StudyError("Gemini is temporarily unavailable. Please try again.", 503) from None
@@ -119,5 +147,8 @@ def respond(request: StudyRequest) -> str | StudyPlan:
     for output in stream_response(request):
         if isinstance(output, StudyPlan):
             return output
-        parts.append(output)
+        if isinstance(output, ReplySnapshot):
+            parts = [output.text]
+        else:
+            parts.append(output)
     return "".join(parts)

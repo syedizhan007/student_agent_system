@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from study_service import StudyError, StudyRequest, respond, stream_response
+from study_service import ReplySnapshot, StudyError, StudyRequest, respond, stream_response
 
 
 app = FastAPI(title="Student Helper Agent", docs_url=None, redoc_url=None)
@@ -25,7 +25,12 @@ def chat_stream(request: StudyRequest):
     def events():
         try:
             for output in stream_response(request):
-                event = {"delta": output} if isinstance(output, str) else {"plan": output.model_dump()}
+                if isinstance(output, str):
+                    event = {"delta": output}
+                elif isinstance(output, ReplySnapshot):
+                    event = {"reply": output.text}
+                else:
+                    event = {"plan": output.model_dump()}
                 yield json.dumps(event) + "\n"
         except StudyError as error:
             yield json.dumps({"error": str(error)}) + "\n"

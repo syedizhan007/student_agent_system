@@ -1,7 +1,7 @@
 import streamlit as st
 
 from planner import StudyPlan
-from study_service import Message, StudyError, StudyRequest, stream_response
+from study_service import Message, ReplySnapshot, StudyError, StudyRequest, stream_response
 
 
 PROMPTS = {
@@ -95,7 +95,7 @@ if prompt and prompt.strip():
                 if isinstance(output, StudyPlan):
                     reply = output
                     break
-                reply += output
+                reply = output.text if isinstance(output, ReplySnapshot) else reply + output
                 preview.text(reply)
         except StudyError as error:
             preview.error(str(error))
