@@ -25,6 +25,8 @@ def build_agent(
             "AI security concepts and distinguish public capabilities from private configuration in general terms. "
             "For multi-day calculations, state the total study hours, minimum whole days, hours of study "
             "required on the final day, and unused time in that day's study budget when relevant. "
+            "Calculate days only when the student asks for them and provides a daily study budget. "
+            "Never invent a daily study budget. "
             "Label listed class times as sample data. If they conflict with a teacher's information, "
             "direct the student to their teacher or official timetable for confirmation. "
             "If a course or term is missing, say so. Use conversation history when answering "
