@@ -85,13 +85,39 @@ form.addEventListener('submit', async (event) => {
   status.textContent = mode === 'plan' ? 'Preparing your study plan…' : 'Thinking…';
   render();
   try {
-    const response = await fetch('/api/chat', {
+    const response = await fetch('/api/chat/stream', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode, prompt: question, history }),
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Please try again.');
-    Object.assign(turns.at(-1), data);
+    if (!response.ok || !response.body) throw new Error('The assistant could not start this reply. Please try again.');
+    const turn = turns.at(-1);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    let completed = false;
+    try {
+      while (!completed) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += value;
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          if (!line) continue;
+          const update = JSON.parse(line);
+          if (update.error) throw new Error(update.error);
+          if (update.delta) turn.reply = (turn.reply || '') + update.delta;
+          if (update.plan) turn.plan = update.plan;
+          if (update.done) completed = true;
+        }
+        if (turn.reply || turn.plan) {
+          status.textContent = '';
+          render();
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    if (!completed) throw new Error('The connection ended early. Please try again.');
     status.textContent = '';
   } catch (error) {
     turns.pop();

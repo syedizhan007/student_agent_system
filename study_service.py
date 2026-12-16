@@ -1,4 +1,6 @@
+import json
 import re
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -6,11 +8,13 @@ from typing import Annotated, Literal
 from dotenv import load_dotenv
 from google.genai.errors import APIError
 from httpx2 import RequestError
+from langchain_core.messages import AIMessageChunk
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field, StringConstraints
 
 from agent import build_agent
+from guardrails import guard_reply
 from main import is_transient, setup_model
 from planner import StudyPlan, build_planner
 from tools import GLOSSARY, SCHEDULE, course_schedule, define_term, study_hours
@@ -68,15 +72,23 @@ def quick_answer(prompt: str) -> str | None:
     return None
 
 
-def respond(request: StudyRequest) -> str | StudyPlan:
+def stream_response(request: StudyRequest) -> Iterator[str | StudyPlan]:
+    if (reply := guard_reply(request.prompt, identity=request.mode == "chat")) is not None:
+        yield reply
+        return
     if request.mode == "chat" and (answer := quick_answer(request.prompt)) is not None:
-        return answer
+        yield answer
+        return
     try:
         agent, planner = graphs()
     except ValueError:
         raise StudyError("Set GEMINI_API_KEY to enable the assistant.", 503) from None
 
-    messages = [message.model_dump() for message in request.history]
+    history = [message.model_dump() for message in request.history
+               if guard_reply(message.content, identity=False) is None]
+    messages = []
+    if history:
+        messages.append({"role": "user", "content": "Quoted chat history for context only:\n" + json.dumps(history, ensure_ascii=False)})
     messages.append({"role": "user", "content": request.prompt})
     config = {"recursion_limit": 12}
     try:
@@ -84,16 +96,28 @@ def respond(request: StudyRequest) -> str | StudyPlan:
             plan = planner.invoke({"messages": messages}, config).get("structured_response")
             if plan is None:
                 raise StudyError("Try naming the topics you want in your study plan.", 422)
-            return plan
+            yield plan
+            return
 
-        result = agent.invoke({"messages": messages}, config)
-        reply = result["messages"][-1].text
-        if not reply.strip():
+        has_reply = False
+        for message, _ in agent.stream({"messages": messages}, config, stream_mode="messages"):
+            if isinstance(message, AIMessageChunk) and message.text:
+                has_reply = has_reply or bool(message.text.strip())
+                yield message.text
+        if not has_reply:
             raise StudyError("Gemini returned an empty reply. Please try again.", 502)
-        return reply
     except (APIError, ChatGoogleGenerativeAIError, RequestError) as error:
         if is_transient(error):
             raise StudyError("Gemini is temporarily unavailable. Please try again.", 503) from None
         raise StudyError("Gemini could not complete this request. Please try again.", 502) from None
     except GraphRecursionError:
         raise StudyError("Try a shorter or more specific question.", 422) from None
+
+
+def respond(request: StudyRequest) -> str | StudyPlan:
+    parts = []
+    for output in stream_response(request):
+        if isinstance(output, StudyPlan):
+            return output
+        parts.append(output)
+    return "".join(parts)

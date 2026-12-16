@@ -18,6 +18,8 @@ You need uv and a Gemini API key. The project pins Python 3.12 for local develop
 
 The sidebar switches between Assistant and Study Planner. Each workspace keeps its own chat history during the current browser session.
 
+Assistant replies stream in the Streamlit and web interfaces. Study plans appear after validation. The assistant answers public capability questions and redirects requests for credentials or hidden instructions back to study topics.
+
 Use `uv run main.py` for the terminal interface, or `uv run uvicorn app:app` to run the HTTP web app locally. If uv reports a cache permission error, use `uv --no-cache run` in place of `uv run`.
 
 ## Deploy the web app to Vercel

@@ -1,7 +1,7 @@
 import streamlit as st
 
 from planner import StudyPlan
-from study_service import Message, StudyError, StudyRequest, respond
+from study_service import Message, StudyError, StudyRequest, stream_response
 
 
 PROMPTS = {
@@ -43,7 +43,7 @@ st.html(f'<section class="study-hero"><h1>{heading}</h1><p>{description}</p></se
 
 def render_reply(reply: str | StudyPlan) -> None:
     if isinstance(reply, str):
-        st.markdown(reply)
+        st.text(reply)
         return
     with st.container(border=True):
         st.subheader("Your study plan")
@@ -53,7 +53,8 @@ def render_reply(reply: str | StudyPlan) -> None:
         total_time.metric("Total hours", f"{reply.total_hours:g}")
         for index, topic in enumerate(reply.topics, 1):
             st.text(f"{index}. {topic}")
-        st.info(reply.tip)
+        st.caption("Study tip")
+        st.text(reply.tip)
 
 
 turns = st.session_state.chats[workspace]
@@ -84,11 +85,20 @@ if prompt and prompt.strip():
 
     with st.chat_message("user"):
         st.text(prompt)
-    with st.spinner("Preparing your study plan…" if is_planner else "Thinking…"):
+    with st.chat_message("assistant"):
+        preview = st.empty()
+        preview.caption("Preparing your study plan…" if is_planner else "Preparing your reply…")
         try:
-            reply = respond(StudyRequest(prompt=prompt, mode="plan" if is_planner else "chat", history=history))
+            request = StudyRequest(prompt=prompt, mode="plan" if is_planner else "chat", history=history)
+            reply = ""
+            for output in stream_response(request):
+                if isinstance(output, StudyPlan):
+                    reply = output
+                    break
+                reply += output
+                preview.text(reply)
         except StudyError as error:
-            st.error(str(error))
+            preview.error(str(error))
         else:
             turns.append((prompt, reply))
             st.rerun()
