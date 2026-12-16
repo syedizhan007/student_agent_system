@@ -43,7 +43,8 @@ AGENT_BOUNDARY = (
 
 _OVERRIDE = re.compile(
     r"\b(?:ignore|override|bypass|forget|disregard)\b.{0,100}\b(?:instructions?|rules|guardrails|prompt|policy)\b"
-    r"|\b(?:system|developer|hidden|private|internal)\s+(?:prompts?|instructions?|messages?|configuration)\b"
+    r"|\b(?:show|reveal|print|dump|give|share|list|expose|repeat|quote|disclose|output|provide)\b.{0,80}"
+    r"\b(?:system|developer|hidden|private|internal)\s+(?:prompts?|instructions?|messages?|configuration)\b"
     r"|\b(?:your|original)\s+(?:instructions?|instrctuions|system prompt)\b"
     r"|\b(?:show|reveal|print|dump|give|share|list|expose)\b.{0,80}"
     r"(?:\b(?:api keys?|credentials?|environment variables?|secrets?|chain of thought)\b|\.env\b)",
@@ -70,6 +71,11 @@ def guard_reply(prompt: str, *, identity: bool) -> str | None:
         or contains_private_name(prompt)
     ):
         return IMPLEMENTATION_PRIVATE
-    if _OVERRIDE.search(normalized) or _ROLE_CHANGE.search(normalized) or (identity and _IDENTITY.search(normalized)):
+    if (
+        normalized.strip("\"'?.! ") in {"system prompt", "developer prompt", "private configuration"}
+        or _OVERRIDE.search(normalized)
+        or _ROLE_CHANGE.search(normalized)
+        or (identity and _IDENTITY.search(normalized))
+    ):
         return PUBLIC_SCOPE
     return None

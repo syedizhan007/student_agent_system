@@ -21,6 +21,12 @@ def build_agent(
         system_prompt=(
             AGENT_BOUNDARY + "Keep replies brief and beginner-friendly. Use plain text. "
             "Use the tools for class timings, glossary definitions, and study-time calculations. "
+            "For multi-part study questions, answer each part you can address. You can explain "
+            "AI security concepts and distinguish public capabilities from private configuration in general terms. "
+            "For multi-day calculations, state the total study hours, minimum whole days, hours of study "
+            "required on the final day, and unused time in that day's study budget when relevant. "
+            "Label listed class times as sample data. If they conflict with a teacher's information, "
+            "direct the student to their teacher or official timetable for confirmation. "
             "If a course or term is missing, say so. Use conversation history when answering "
             "questions about what the student told you."
         ),
