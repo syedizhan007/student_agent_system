@@ -10,6 +10,7 @@ from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 from langgraph.errors import GraphRecursionError
 
 from agent import build_agent
+from guardrails import IMPLEMENTATION_PRIVATE, contains_private_name, guard_reply
 from planner import build_planner
 
 
@@ -71,6 +72,10 @@ def main() -> None:
             print("Goodbye!")
             return
 
+        if (reply := guard_reply(prompt, identity=command.casefold() != "/plan")) is not None:
+            print(f"\nAgent: {reply}")
+            continue
+
         try:
             if command.casefold() == "/plan":
                 if not argument.strip():
@@ -84,6 +89,9 @@ def main() -> None:
                 if plan is None:
                     print("The planner could not generate a study plan. Try naming the topics.")
                     continue
+                if contains_private_name(plan.model_dump_json()):
+                    print(IMPLEMENTATION_PRIVATE)
+                    continue
                 print("\nStudy plan")
                 for number, topic in enumerate(plan.topics, start=1):
                     print(f"{number}. {topic}")
@@ -94,7 +102,8 @@ def main() -> None:
                 result = agent.invoke(
                     {"messages": [{"role": "user", "content": prompt}]}, config
                 )
-                print(f"\nAgent: {result['messages'][-1].text}")
+                reply = result["messages"][-1].text
+                print(f"\nAgent: {IMPLEMENTATION_PRIVATE if contains_private_name(reply) else reply}")
         except (APIError, ChatGoogleGenerativeAIError, RequestError) as error:
             status = getattr(error.__cause__, "code", None) or getattr(
                 error, "code", type(error).__name__

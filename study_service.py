@@ -15,7 +15,7 @@ from langgraph.errors import GraphRecursionError
 from pydantic import BaseModel, Field, StringConstraints
 
 from agent import build_agent
-from guardrails import guard_reply
+from guardrails import IMPLEMENTATION_PRIVATE, PRIVATE_NAME_TAIL, contains_private_name, guard_reply
 from main import is_transient, setup_model
 from planner import StudyPlan, build_planner
 from tools import GLOSSARY, SCHEDULE, course_schedule, define_term, study_hours
@@ -57,11 +57,6 @@ def quick_answer(prompt: str) -> str | None:
     question = " ".join(prompt.casefold().split()).strip("\"'?!.")
     if question in {"hi", "hey", "hello", "salam", "assalamualaikum", "assalam o alaikum"}:
         return "Hi! Ask me about class times, AI terms, or study hours."
-    if re.search(r"\b(?:names of (?:your )?tools|tool names|(?:what|which) tools (?:do|can) you|tools you have)\b", question):
-        return ("My three tools are:\n"
-                "1. Course Schedule — looks up class times.\n"
-                "2. Define Term — explains AI terms.\n"
-                "3. Study Hours — calculates total study time.")
     cannot = r"(?:can't|cant|can’t|cannot)"
     if re.search(rf"\bwhat (?:things )?(?:{cannot} i|i {cannot}) ask\b", question):
         return ("I can help with studying, class schedules, AI terms, and study plans. "
@@ -112,28 +107,37 @@ def stream_response(request: StudyRequest) -> Iterator[str | ReplySnapshot | Stu
             plan = planner.invoke({"messages": messages}, config).get("structured_response")
             if plan is None:
                 raise StudyError("Try naming the topics you want in your study plan.", 422)
-            yield plan
+            yield IMPLEMENTATION_PRIVATE if contains_private_name(plan.model_dump_json()) else plan
             return
 
         final_reply = ""
         draft_visible = False
+        pending = ""
         for mode, payload in agent.stream({"messages": messages}, config, stream_mode=["messages", "values"]):
             if mode == "messages":
                 message, _ = payload
                 if isinstance(message, AIMessageChunk) and message.text:
-                    draft_visible = True
-                    yield message.text
+                    pending += message.text
+                    if contains_private_name(pending):
+                        yield ReplySnapshot(IMPLEMENTATION_PRIVATE)
+                        return
+                    if len(pending) > PRIVATE_NAME_TAIL:
+                        draft_visible = True
+                        yield pending[:-PRIVATE_NAME_TAIL]
+                        pending = pending[-PRIVATE_NAME_TAIL:]
                 continue
             final_message = payload["messages"][-1]
             if isinstance(final_message, AIMessage) and not final_message.tool_calls:
                 final_reply = final_message.text
-            elif draft_visible:
+            else:
                 # Tool calls can follow a partial sentence. Clear it before the next model turn.
-                yield ReplySnapshot("")
+                if draft_visible:
+                    yield ReplySnapshot("")
                 draft_visible = False
+                pending = ""
         if not final_reply.strip():
             raise StudyError("Gemini returned an empty reply. Please try again.", 502)
-        yield ReplySnapshot(final_reply.strip())
+        yield ReplySnapshot(IMPLEMENTATION_PRIVATE if contains_private_name(final_reply) else final_reply.strip())
     except (APIError, ChatGoogleGenerativeAIError, RequestError) as error:
         if is_transient(error):
             raise StudyError("Gemini is temporarily unavailable. Please try again.", 503) from None
