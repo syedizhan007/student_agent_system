@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from agent import build_agent
 from main import is_transient, setup_model
 from planner import StudyPlan, build_planner
+from tools import GLOSSARY, SCHEDULE, course_schedule, define_term, study_hours
 
 
 MessageText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
@@ -37,11 +39,38 @@ class StudyError(Exception):
 @lru_cache(maxsize=1)
 def graphs():
     load_dotenv(Path(__file__).with_name(".env"))
-    model, fallback = setup_model()
+    model, fallback = setup_model(interactive_web=True)
     return build_agent(model, fallback, use_checkpointer=False), build_planner(model, fallback)
 
 
+def quick_answer(prompt: str) -> str | None:
+    question = " ".join(prompt.casefold().split()).rstrip("?!.")
+    if question in {"hi", "hey", "hello", "salam", "assalamualaikum", "assalam o alaikum"}:
+        return "Hi! Ask me about class times, AI terms, or study hours."
+
+    for course in SCHEDULE:
+        if question in {f"when is the {course} class", f"{course} class kab hai", f"{course} ki class kab hai"}:
+            timing = course_schedule.invoke({"course": course})
+            return f"{course.title()} class: {timing} (sample timetable)."
+
+    for term in GLOSSARY:
+        if question in {f"what is {term}", f"what is an {term}", f"what is a {term}",
+                        f"what does {term} mean in ai", f"{term} kya hai"}:
+            return define_term.invoke({"term": term})
+
+    match = re.fullmatch(
+        r"(?:how long will )?(\d{1,6}|five) topics?(?: take)?(?: at|,)? (\d{1,6}(?:\.\d{1,6})?) (?:hours?|ghante) (?:each|per topic)",
+        question,
+    )
+    if match:
+        topics, hours = match.groups()
+        return study_hours.invoke({"topics": 5 if topics == "five" else int(topics), "hours_per_topic": float(hours)})
+    return None
+
+
 def respond(request: StudyRequest) -> str | StudyPlan:
+    if request.mode == "chat" and (answer := quick_answer(request.prompt)) is not None:
+        return answer
     try:
         agent, planner = graphs()
     except ValueError:

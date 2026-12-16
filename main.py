@@ -21,20 +21,27 @@ def is_transient(error: Exception) -> bool:
     )
 
 
-def setup_model():
+def setup_model(*, interactive_web: bool = False):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("Set GEMINI_API_KEY in the project's .env file.")
 
-    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-    fallback_name = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
-    model_options = {"api_key": api_key, "vertexai": False, "timeout": 30}
-    model = ChatGoogleGenerativeAI(model=model_name, max_retries=2, **model_options)
+    flash = "gemini-3.5-flash"
+    lite = "gemini-3.5-flash-lite"
+    model_name = os.getenv("GEMINI_MODEL", lite if interactive_web else flash)
+    fallback_name = os.getenv("GEMINI_FALLBACK_MODEL", flash if interactive_web else lite)
+
+    def make_model(name: str, attempts: int):
+        thinking = {"thinking_level": "minimal"} if interactive_web and name == lite else {}
+        return ChatGoogleGenerativeAI(
+            model=name, api_key=api_key, vertexai=False,
+            timeout=12 if interactive_web else 30, max_retries=attempts, **thinking,
+        )
+
+    model = make_model(model_name, 1 if interactive_web else 2)
     fallback = None
     if fallback_name and fallback_name != model_name:
-        backup_model = ChatGoogleGenerativeAI(
-            model=fallback_name, max_retries=1, **model_options
-        )
+        backup_model = make_model(fallback_name, 1)
         fallback = ModelFallbackMiddleware(backup_model, fallback_on=is_transient)
     return model, fallback
 
