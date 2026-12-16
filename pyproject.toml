@@ -1,11 +1,16 @@
 [project]
 name = "student-helper-agent"
 version = "0.1.0"
-description = "A LangChain and Gemini terminal assistant for class schedules, AI terminology, and structured study plans."
+description = "A LangChain and Gemini study assistant for class schedules, AI terminology, and structured study plans."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.168.1",
     "langchain[google-genai]>=1.7.0",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
+    "uvicorn>=0.57.0",
 ]
+
+[project.optional-dependencies]
+streamlit = ["streamlit>=1.68.0"]

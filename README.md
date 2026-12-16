@@ -1,10 +1,10 @@
 # Student Helper Agent
 
-A Python terminal assistant built with LangChain and Google Gemini. Students can look up class schedules, learn AI terms, estimate study time, and create structured study plans. The agent remembers earlier messages during the current session.
+A Python study assistant built with LangChain and Google Gemini. Look up class schedules, learn AI terms, estimate study time, and generate structured study plans. The Streamlit dashboard, web app, and terminal interface use the same tools and planner.
 
 ## Run locally
 
-You need Python 3.11 or later, uv, and a Gemini API key.
+You need uv and a Gemini API key. The project pins Python 3.12 for local development and deployment.
 
 1. Clone the repository and open its folder.
 
@@ -14,7 +14,15 @@ You need Python 3.11 or later, uv, and a Gemini API key.
    ```
 
 2. Create a `.env` file and set `GEMINI_API_KEY` to your key. Set `GEMINI_MODEL` to override the default `gemini-3.5-flash`.
-3. Run `uv run main.py`. If uv reports a cache permission error, run `uv --no-cache run main.py`.
+3. Run `uv run --extra streamlit streamlit run streamlit_app.py` and open the local address shown in the terminal.
+
+The sidebar switches between Assistant and Study Planner. Each workspace keeps its own chat history during the current browser session.
+
+Use `uv run main.py` for the terminal interface, or `uv run uvicorn app:app` to run the HTTP web app locally. If uv reports a cache permission error, use `uv --no-cache run` in place of `uv run`.
+
+## Deploy the web app to Vercel
+
+Import this repository in Vercel as a FastAPI project. Set `GEMINI_API_KEY` as a server-side environment variable and deploy. Vercel serves the browser interface from `public/` and requests to `/api/chat` use the shared Python assistant. For hosting the Streamlit dashboard itself, use a Streamlit host and set the same server-side environment variable.
 
 ## Try it
 

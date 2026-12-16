@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Helper Agent</title>
+  <meta name="description" content="Look up class times, learn AI terms, and plan your study time.">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/study.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Student Helper<span> Agent</span></a>
+    <a class="source" href="https://github.com/syedizhan007/student_agent_system">View source ↗</a>
+  </header>
+  <main>
+    <section class="hero">
+      <h1>What are you<br>learning today?</h1>
+      <p>Check your class schedule, get a quick AI definition, or make a study plan you can follow.</p>
+    </section>
+    <section class="workspace" aria-label="Study workspace">
+      <div class="toolbar">
+        <div class="modes" aria-label="Mode">
+          <button type="button" data-mode="chat" aria-pressed="true">Assistant</button>
+          <button type="button" data-mode="plan" aria-pressed="false">Study planner</button>
+        </div>
+        <button id="reset" type="button">New chat</button>
+      </div>
+      <div id="suggestions" class="suggestions" aria-label="Example prompts"></div>
+      <div id="messages" role="log" aria-live="polite"></div>
+      <form>
+        <label for="prompt">Your message</label>
+        <div class="composer">
+          <textarea id="prompt" rows="2" maxlength="4000" required placeholder="Ask about classes, AI terms, or study time"></textarea>
+          <button id="send" type="submit">Send <span aria-hidden="true">↑</span></button>
+        </div>
+        <p id="status" role="status"></p>
+      </form>
+    </section>
+  </main>
+  <footer>Built with LangChain and Google Gemini</footer>
+</body>
+</html>

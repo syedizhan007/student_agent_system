@@ -21,11 +21,10 @@ def is_transient(error: Exception) -> bool:
     )
 
 
-def main() -> None:
-    load_dotenv(Path(__file__).with_name(".env"))
+def setup_model():
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
-        raise SystemExit("Set GEMINI_API_KEY in the project's .env file.")
+        raise ValueError("Set GEMINI_API_KEY in the project's .env file.")
 
     model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     fallback_name = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
@@ -37,6 +36,15 @@ def main() -> None:
             model=fallback_name, max_retries=1, **model_options
         )
         fallback = ModelFallbackMiddleware(backup_model, fallback_on=is_transient)
+    return model, fallback
+
+
+def main() -> None:
+    load_dotenv(Path(__file__).with_name(".env"))
+    try:
+        model, fallback = setup_model()
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     agent = build_agent(model, fallback)
     planner = build_planner(model, fallback)
     config = {"configurable": {"thread_id": "student-1"}, "recursion_limit": 12}
