@@ -18,4 +18,7 @@ def chat(request: StudyRequest):
     return {"reply": reply} if isinstance(reply, str) else {"plan": reply.model_dump()}
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).with_name("public"), html=True), name="web")
+public_dir = Path(__file__).with_name("public")
+# Vercel serves public/ from its CDN and omits it from the Python bundle.
+if public_dir.is_dir():
+    app.mount("/", StaticFiles(directory=public_dir, html=True), name="web")
